@@ -36,6 +36,21 @@ def test_channel_message_conversion():
     assert ev["alt_message"] == "hi"
 
 
+def test_channel_message_has_channel_id():
+    """频道消息 channel_id 与 group_id 同值，guild_id 仍为 area。"""
+    ev = _convert(make_channel_message())
+    assert ev["channel_id"] == "C1"
+    assert ev["group_id"] == "C1"
+    assert ev["guild_id"] == "A1"
+
+
+def test_private_message_has_no_channel_id():
+    raw = make_channel_message(area="", channel="S1", extra={"target": "u1"})
+    raw["event"] = 7
+    ev = _convert(raw)
+    assert "channel_id" not in ev
+
+
 def test_private_message_conversion():
     raw = make_channel_message(area="", channel="S1", extra={"target": "u1"})
     raw["event"] = 7

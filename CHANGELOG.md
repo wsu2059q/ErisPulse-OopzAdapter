@@ -1,5 +1,9 @@
 # 更新日志
 
+## 未发布
+
+- 频道消息事件新增 `channel_id` 字段，与 `group_id` 同值（平台频道标识）。纯增量变更：`detail_type`、`group_id`、`guild_id` 等既有字段取值与语义不变，旧下游零影响。
+
 ## 0.1.1 (2026-12-09)
 
 - 修复 `get_status`、`get_version`、`get_supported_actions` 对账户解析的依赖：未启动或无账户时也可本地查询，不触发登录或网络请求。响应对齐 OneBot12：状态返回启用账户的 `good/bots`（在线依据实际 WebSocket 连接），版本含 `impl/onebot_version`，支持动作返回去重排序的列表且包含三个元动作、不公布不支持的动作。

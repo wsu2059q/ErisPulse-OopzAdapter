@@ -158,6 +158,8 @@ class OopzConverter(BaseConverter):
             )
             event["detail_type"] = "group"
             event["group_id"] = channel
+            # channel_id 与 group_id 同值，均为平台频道标识
+            event["channel_id"] = channel
             event["guild_id"] = area
             event[f"{self.platform}_area_id"] = area
             event["user_id"] = sender
