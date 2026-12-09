@@ -77,6 +77,14 @@
 
 `get_self_info`、`get_user_info`、`get_friend_list`、`get_group_info`（频道+所属域合并信息）、`get_group_list`（已加入域的频道扁平表）、`get_guild_info`、`get_guild_list`、`get_channel_list`、`get_guild_members`、`delete_message`（需 `channel_id` 或 `user_id` 上下文）、`get_file`（附件 URL → base64）、`leave_guild`、`get_status`、`get_version`、`get_supported_actions`
 
+### 元动作（OneBot12）
+
+`get_status`、`get_version`、`get_supported_actions` 直接读取本实例状态，不解析账户、不登录、不发起网络请求；未启动、无账户时也可查询。`account_id` / `_account_id` 不影响元动作结果。
+
+- `get_status`：`data` 为 `good/bots`，仅列出本实例配置中启用的账户。每项含 `self.platform="oopz"`、`self.user_id`、`online`；用户 ID 优先取认证状态中的 `person_uid`，其次取账户配置值，均无值时为空字符串。`online` 仅在适配器运行且该账户存在未关闭的 WebSocket 连接时为真，认证信息或连接任务存在不代表在线。`good` 为适配器运行且所有列出的账户在线；无启用账户时 `bots=[]`，`good` 等于运行状态。无顶层单账户 `online/self` 字段。
+- `get_version`：`data` 含 `impl="ErisPulse-OopzAdapter"`、`version`、`onebot_version="12"`，保留 `protocol="oopz-web"` 与 `platform="oopz"` 扩展。
+- `get_supported_actions`：`data` 直接为动作名列表（不包裹 `actions` 字段），由已注册标准动作、`oopz.*` 扩展和三个元动作合并、去重、排序；不包含下列不支持的动作。
+
 ### 不支持的标准动作（retcode=10002）
 
 `send_message`（走 Send DSL）、`upload_file`、`get_latest_events`、`set_group_name`、`set_group_admin`、`set_group_leave`、`set_group_card`、`leave_group`、`leave_channel`

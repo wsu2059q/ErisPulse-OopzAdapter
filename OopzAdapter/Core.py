@@ -28,7 +28,7 @@ except ImportError:  # pragma: no cover
 from . import protocol
 from .Converter import OopzConverter
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 # 软依赖的框架最低版本（运行时检测，仅提示不强制）
 MIN_FRAMEWORK_VERSION = (2, 7, 1)
@@ -588,19 +588,28 @@ class OopzAdapter(BaseAdapter):
 
         pass
 
+    def _get_status_data(self) -> dict:
+        """读取本实例启用账户的连接状态。
+
+        :return: OneBot12 的 good/bots 状态数据。
+        """
+        bots = []
+        for name, account in (self._accounts_data or {}).items():
+            if not getattr(account, "enabled", True):
+                continue
+            auth = self._auth.get(name) or {}
+            conn = self._ws_conns.get(name)
+            bots.append({
+                "self": {
+                    "platform": self._platform,
+                    "user_id": str(auth.get("person_uid") or account.person_uid or ""),
+                },
+                "online": self._is_running and conn is not None and not conn.closed,
+            })
+        return {"good": self._is_running and all(bot["online"] for bot in bots), "bots": bots}
+
     async def _dispatch_api_async(self, endpoint: str, name: str, account: Optional[OopzBotConfig], params: dict) -> dict:
         params = dict(params or {})
-
-        if endpoint == "get_status":
-            auth = self._auth.get(name) or {}
-            return self.make_response(data={
-                "online": bool(auth),
-                "self": {"user_id": auth.get("person_uid", ""), "platform": self._platform},
-            })
-        if endpoint == "get_version":
-            return self.make_response(data={"version": __version__, "protocol": "oopz-web", "platform": self._platform})
-        if endpoint == "get_supported_actions":
-            return self.make_response(data={"actions": sorted(self._api_routes) + sorted(self._extension_routes)})
 
         if endpoint in self._UNSUPPORTED_STANDARD_ACTIONS:
             return self.make_error(10002, f"Oopz 不支持标准动作 {endpoint}")
@@ -1091,7 +1100,26 @@ class OopzAdapter(BaseAdapter):
     # ==================== call_api 路由（适配器主入口）====================
 
     async def call_api(self, endpoint: str, _account_id: str = None, **params) -> dict:
-        """双兼容账户参数（标准 account_id + 遗留 _account_id），分发到标准/扩展动作。"""
+        """分发标准/扩展动作；元动作直接读取本地状态。
+
+        :param endpoint: 动作名或原始端点。
+        :param _account_id: 遗留账户参数。
+        :param params: 动作参数，兼容标准 account_id。
+        :return: 标准动作响应。
+        """
+        if endpoint == "get_status":
+            return self.make_response(data=self._get_status_data())
+        if endpoint == "get_version":
+            return self.make_response(data={
+                "impl": "ErisPulse-OopzAdapter", "version": __version__, "onebot_version": "12",
+                "protocol": "oopz-web", "platform": self._platform,
+            })
+        if endpoint == "get_supported_actions":
+            return self.make_response(data=sorted(
+                set(self._api_routes) | set(self._extension_routes)
+                | {"get_status", "get_version", "get_supported_actions"}
+            ))
+
         account_id = params.pop("account_id", None) or _account_id
         try:
             name, account = await self._resolve_send_account(account_id)
