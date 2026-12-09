@@ -1,26 +1,149 @@
 """call_api 分发：标准动作路由、错误码映射、账户参数双兼容、登录流程"""
 import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
 from OopzAdapter import protocol
+from OopzAdapter.Core import __version__
 
-from .conftest import RestStub, make_adapter
+from .conftest import RestStub, make_account, make_adapter
 
 
 @pytest.mark.asyncio
-async def test_meta_actions(private_key_pem):
+async def test_get_version_ob12_data(private_key_pem):
     a = make_adapter(private_key_pem)
-    resp = await a.call_api("get_status", account_id="main")
-    assert resp["status"] == "ok"
-    assert resp["data"]["online"] is True
-
     resp = await a.call_api("get_version")
-    assert resp["data"]["version"] == "0.1.0"
+    assert resp["status"] == "ok"
+    assert resp["retcode"] == 0
+    assert resp["data"]["impl"] == "ErisPulse-OopzAdapter"
+    assert resp["data"]["version"] == __version__
+    assert resp["data"]["onebot_version"] == "12"
 
+
+@pytest.mark.asyncio
+async def test_get_supported_actions_ob12_list(private_key_pem):
+    a = make_adapter(private_key_pem)
+    a._extension_routes["get_self_info"] = a._api_routes["get_self_info"]
     resp = await a.call_api("get_supported_actions")
-    assert "get_self_info" in resp["data"]["actions"]
-    assert "oopz.mute_member" in resp["data"]["actions"]
+    assert resp["status"] == "ok"
+    assert resp["retcode"] == 0
+    assert resp["data"] == sorted(
+        set(a._api_routes) | set(a._extension_routes)
+        | {"get_status", "get_version", "get_supported_actions"}
+    )
+    assert not set(resp["data"]) & a._UNSUPPORTED_STANDARD_ACTIONS
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("running", [False, True])
+@pytest.mark.parametrize("connection", ["absent", "open", "closed"])
+@pytest.mark.parametrize("authenticated", [False, True])
+async def test_get_status_uses_live_connection(private_key_pem, running, connection, authenticated):
+    a = make_adapter(private_key_pem)
+    a._is_running = running
+    if not authenticated:
+        a._auth.clear()
+    if connection != "absent":
+        a._ws_conns["main"] = SimpleNamespace(closed=connection == "closed")
+    a._ws_tasks["main"] = SimpleNamespace(done=lambda: False)
+
+    resp = await a.call_api("get_status")
+    online = running and connection == "open"
+    assert resp["status"] == "ok"
+    assert resp["retcode"] == 0
+    assert resp["data"] == {
+        "good": online,
+        "bots": [{"self": {"platform": "oopz", "user_id": "p1"}, "online": online}],
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("second_online", [False, True])
+async def test_get_status_lists_enabled_accounts(private_key_pem, second_online):
+    a = make_adapter(private_key_pem)
+    a._is_running = True
+    a._auth["main"]["person_uid"] = "authenticated-id"
+    second = make_account(private_key_pem, name="second")
+    second.person_uid = "configured-id"
+    disabled = make_account(private_key_pem, name="disabled")
+    disabled.enabled = False
+    a._accounts_data.update(second=second, disabled=disabled)
+    a._auth["disabled"] = {"person_uid": "disabled-id"}
+    a._auth["orphan"] = {"person_uid": "orphan-id"}
+    a._ws_conns.update(
+        main=SimpleNamespace(closed=False),
+        second=SimpleNamespace(closed=not second_online),
+        orphan=SimpleNamespace(closed=False),
+    )
+
+    resp = await a.call_api("get_status", account_id="second")
+    assert resp["status"] == "ok"
+    assert resp["data"] == {
+        "good": second_online,
+        "bots": [
+            {"self": {"platform": "oopz", "user_id": "authenticated-id"}, "online": True},
+            {"self": {"platform": "oopz", "user_id": "configured-id"}, "online": second_online},
+        ],
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("running", [False, True])
+@pytest.mark.parametrize("accounts", ["none", "disabled", "uninitialized"])
+async def test_get_status_without_enabled_accounts(private_key_pem, running, accounts):
+    a = make_adapter(private_key_pem)
+    a._is_running = running
+    if accounts == "none":
+        a._accounts_data.clear()
+    elif accounts == "uninitialized":
+        a._accounts_data = None
+    else:
+        a._accounts_data["main"].enabled = False
+    a._auth.clear()
+
+    resp = await a.call_api("get_status")
+    assert resp["status"] == "ok"
+    assert resp["data"] == {"good": running, "bots": []}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("endpoint", ["get_status", "get_version", "get_supported_actions"])
+@pytest.mark.parametrize("configured", [False, True])
+@pytest.mark.parametrize("account_params", [{}, {"account_id": "missing"}, {"_account_id": "missing"}])
+async def test_meta_actions_skip_account_and_login(
+    private_key_pem, monkeypatch, endpoint, configured, account_params,
+):
+    a = make_adapter(private_key_pem)
+    if not configured:
+        a._accounts_data.clear()
+    else:
+        a._accounts_data["main"].login_type = "password"
+        a._accounts_data["main"].person_uid = ""
+    a._auth.clear()
+    a._current_api_account = "unchanged"
+    blocked_calls = []
+    for method in (
+        "_resolve_send_account", "_ensure_session", "_prepare_account",
+        "_login_account", "_guarded", "_dispatch_api_async",
+    ):
+        blocked = AsyncMock(side_effect=AssertionError(f"元动作不应调用 {method}"))
+        monkeypatch.setattr(a, method, blocked)
+        blocked_calls.append(blocked)
+    login = AsyncMock(side_effect=AssertionError("元动作不应登录"))
+    monkeypatch.setattr(protocol, "password_login", login)
+
+    resp = await a.call_api(endpoint, **account_params)
+    assert resp["status"] == "ok"
+    assert resp["retcode"] == 0
+    if endpoint == "get_status":
+        bots = [{"self": {"platform": "oopz", "user_id": ""}, "online": False}] if configured else []
+        assert resp["data"] == {"good": False, "bots": bots}
+    for blocked in [*blocked_calls, login]:
+        blocked.assert_not_called()
+    assert a._current_api_account == "unchanged"
+    assert a._auth == a._rest == a._ws_conns == a._ws_tasks == {}
 
 
 @pytest.mark.asyncio
@@ -84,16 +207,21 @@ async def test_platform_failure_maps_to_34100_with_raw(private_key_pem):
 @pytest.mark.asyncio
 async def test_account_param_dual_compat(private_key_pem):
     a = make_adapter(private_key_pem)
-    rest = RestStub()
+    rest = RestStub({
+        "/client/v1/person/v1/personInfos": lambda p, b: [{"uid": "u2", "name": "Bob"}],
+    })
     a._rest["main"] = rest
 
-    resp1 = await a.call_api("get_status", account_id="main")
-    resp2 = await a.call_api("get_status", _account_id="main")
+    resp1 = await a.call_api("get_user_info", account_id="main", user_id="u2")
+    resp2 = await a.call_api("get_user_info", _account_id="main", user_id="u2")
     assert resp1["status"] == resp2["status"] == "ok"
+    assert resp1["data"] == resp2["data"]
 
     # 框架对未知账户回退首个启用账户，不报错
-    resp3 = await a.call_api("get_status", account_id="no-such")
+    resp3 = await a.call_api("get_user_info", account_id="no-such", user_id="u2")
     assert resp3["status"] == "ok"
+    assert resp3["data"]["user_id"] == "u2"
+    assert len(rest.calls) == 3
 
 
 @pytest.mark.asyncio

@@ -1,5 +1,8 @@
 import sys
+from importlib import import_module
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -14,6 +17,21 @@ if SDK_SRC.exists():
 import base64
 
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def no_network_requests(monkeypatch):
+    core = import_module("OopzAdapter.Core")
+    methods = {
+        name: AsyncMock(side_effect=AssertionError("单元测试禁止真实网络请求"))
+        for name in ("request", "get", "post", "put", "ws_connect")
+    }
+    client = SimpleNamespace(**methods)
+    monkeypatch.setattr(core, "client", client)
+    monkeypatch.setattr(core.protocol, "client", client)
+    yield
+    for method in methods.values():
+        method.assert_not_called()
 
 
 @pytest.fixture(scope="session")
@@ -55,6 +73,8 @@ def make_adapter(private_key_pem: str):
     a._bot_id_registry = {}
     a._auth = {"main": {"person_uid": "p1", "jwt": "jwt-token", "device_id": "dev-1"}}
     a._rest = {}
+    a._ws_conns = {}
+    a._ws_tasks = {}
     a._channel_area = {}
     a._area_cache = {}
     a._dm_sessions = {}
