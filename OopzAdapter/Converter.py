@@ -50,8 +50,13 @@ class OopzConverter(BaseConverter):
         protocol.EVENT_HEARTBEAT,
     })
 
-    def __init__(self):
+    def __init__(self, strict_detail_type: bool = False):
+        """
+        :param strict_detail_type: True 时频道消息（area 非空）detail_type=channel；
+                                   False 时保持 group。构造后固定，不随配置热更新。
+        """
         super().__init__(platform="oopz")
+        self.strict_detail_type = strict_detail_type
         self._handlers = {
             protocol.EVENT_CHAT_MESSAGE: self._handle_message,
             protocol.EVENT_PRIVATE_MESSAGE: self._handle_message,
@@ -156,7 +161,7 @@ class OopzConverter(BaseConverter):
                 sub_type=str(msg.get("type") or "text").lower(),
                 event_key=f"msg:{message_id}", timestamp=str(msg.get("timestamp") or ""),
             )
-            event["detail_type"] = "group"
+            event["detail_type"] = "channel" if self.strict_detail_type and area else "group"
             event["group_id"] = channel
             # channel_id 与 group_id 同值，均为平台频道标识
             event["channel_id"] = channel

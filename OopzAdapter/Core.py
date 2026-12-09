@@ -80,6 +80,14 @@ class OopzGlobalConfig(BaseConfig):
             "ui": {"widget": "switch", "group": "basic", "order": 5},
         },
     )
+    strict_detail_type: bool = field(
+        default=False,
+        metadata={
+            "description": {"i18n": "oopz_adapter.strict_detail_type", "default": "Use channel detail_type for channel events (restart required); default off keeps group compatibility"},
+            "required": False,
+            "ui": {"widget": "switch", "group": "basic", "order": 6},
+        },
+    )
 
 
 @dataclass
@@ -199,6 +207,7 @@ class OopzAdapter(BaseAdapter):
         auto_subscribe_areas: I18nKey = I18nKey(default="Auto subscribe joined areas on connect", zh_CN="连接后自动订阅已加入的域", en="Auto subscribe joined areas on connect")
         subscribe_areas: I18nKey = I18nKey(default="Extra area IDs to subscribe", zh_CN="额外订阅的域 ID 列表", en="Extra area IDs to subscribe")
         ignore_self: I18nKey = I18nKey(default="Ignore messages sent by the account itself", zh_CN="忽略账号自己发送的消息", en="Ignore messages sent by the account itself")
+        strict_detail_type: I18nKey = I18nKey(default="Use channel detail_type for channel events (restart required); default off keeps group compatibility", zh_CN="开启后频道类事件 detail_type 使用 channel（需重启生效），默认关闭保持 group 兼容", en="Use channel detail_type for channel events (restart required); default off keeps group compatibility")
         login_type: I18nKey = I18nKey(default="Credential mode (password recommended; token only as fallback when password login is risk-controlled)", zh_CN="凭据模式（账密推荐；token 仅作密码登录被风控时的备用）", en="Credential mode (password recommended; token only as fallback when password login is risk-controlled)")
         phone: I18nKey = I18nKey(default="Phone number (password mode)", zh_CN="手机号（账密模式）", en="Phone number (password mode)")
         password: I18nKey = I18nKey(default="Password (password mode)", zh_CN="密码（账密模式）", en="Password (password mode)")
@@ -278,7 +287,8 @@ class OopzAdapter(BaseAdapter):
         self.adapter = sdk.adapter
         cfg = self.cfg
         self._gateway = (cfg.gateway_url or protocol.DEFAULT_GATEWAY_URL).rstrip("/")
-        self.convert = OopzConverter().convert
+        # converter 仅在构造时读取一次 strict_detail_type，修改后需重启生效
+        self.convert = OopzConverter(strict_detail_type=cfg.strict_detail_type).convert
         self._signers: Dict[str, protocol.Signer] = {}
         self._rest: Dict[str, protocol.OopzRest] = {}
         self._auth: Dict[str, dict] = {}
