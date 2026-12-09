@@ -1,6 +1,6 @@
 # 更新日志
 
-## 未发布
+## [0.1.3] - 2026/12/09
 
 - 新增全局配置开关 `strict_detail_type`（默认 `false`，含 zh_CN/en 双语描述）。开启后频道消息事件（`area` 非空的频道分支）`detail_type` 由 `group` 改为 `channel`；`group_id`、`channel_id`、`guild_id`、`oopz_area_id` 等字段取值不变，私聊不受影响。开关在适配器构造转换器时读取一次，修改后需重启生效。默认关闭保持旧行为，旧下游零影响。
 
