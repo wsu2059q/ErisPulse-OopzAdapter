@@ -28,7 +28,7 @@ except ImportError:  # pragma: no cover
 from . import protocol
 from .Converter import OopzConverter
 
-__version__ = "0.1.3"
+__version__ = "0.1.4"
 
 # 软依赖的框架最低版本（运行时检测，仅提示不强制）
 MIN_FRAMEWORK_VERSION = (2, 7, 1)
@@ -192,6 +192,14 @@ class OopzAdapter(BaseAdapter):
     AccountConfigClass = OopzBotConfig
     _platform = "oopz"
 
+    # ==================== 连接与下载行为参数（集中定义） ====================
+    # 重连退避基数（秒）：_ws_loop 的初始值与连接成功后的重置值
+    RECONNECT_BASE_DELAY = 1.0
+    # 重连退避上限（秒）：_ws_loop 指数退避封顶值
+    RECONNECT_MAX_DELAY = 300.0
+    # 文件下载超时（秒）：_api_get_file 附件下载与 _resolve_image_source 图片下载
+    FILE_DOWNLOAD_TIMEOUT = 60
+
     # 未实现/不适用的 OneBot12 标准动作 → retcode 10002
     _UNSUPPORTED_STANDARD_ACTIONS = frozenset({
         "send_message", "upload_file", "get_latest_events",
@@ -328,8 +336,9 @@ class OopzAdapter(BaseAdapter):
                     f"当前 ErisPulse 版本 {fw_version} 低于建议版本 {MIN_FRAMEWORK_VERSION}，"
                     "部分框架能力（账户解析/事件账户绑定）可能不可用"
                 )
-        except Exception:
-            pass
+        except Exception as e:
+            # 框架版本不可读/解析失败时跳过检测，不阻断加载
+            self._get_logger().debug(f"框架版本检测跳过: {e}")
 
     def on_config_update(self, old_config, new_config):
         try:
@@ -337,8 +346,9 @@ class OopzAdapter(BaseAdapter):
             if gateway != self._gateway:
                 self._gateway = gateway
                 self._get_logger().warning("网关地址已更新，重启框架后对已建立连接生效")
-        except Exception:
-            pass
+        except Exception as e:
+            # 配置热更新失败保持原网关地址（软降级）
+            self._get_logger().warning(f"网关地址热更新失败(保持原值): {e}")
 
     # ==================== 登录与会话维护 ====================
 
@@ -349,8 +359,9 @@ class OopzAdapter(BaseAdapter):
         try:
             from ErisPulse.Core.config import config as config_mgr
             config_mgr.setConfig(f"{self._get_config_key()}.accounts.{name}.device_id", device_id)
-        except Exception:
-            pass
+        except Exception as e:
+            # device_id 持久化失败不阻塞登录，本次会话仍使用生成值
+            self._get_logger().debug(f"账户 {name} device_id 写回配置失败(忽略): {e}")
         return device_id
 
     async def _login_account(self, name: str, account: OopzBotConfig) -> dict:
@@ -382,8 +393,9 @@ class OopzAdapter(BaseAdapter):
             rest.update_session(auth["person_uid"], auth["jwt"])
         try:
             self.update_bot_id(name, auth["person_uid"])
-        except Exception:
-            pass
+        except Exception as e:
+            # bot_id 登记失败不阻塞登录（软降级）
+            self._get_logger().debug(f"账户 {name} bot_id 登记失败(忽略): {e}")
         return auth
 
     async def _prepare_account(self, name: str, account: OopzBotConfig) -> dict:
@@ -464,6 +476,7 @@ class OopzAdapter(BaseAdapter):
             except _AccountError as exc:
                 return "error", self.make_error(34005, str(exc))
             except Exception as exc:  # 框架 client 网络异常兜底
+                self._get_logger().warning(f"账户 {name} API 网络异常: {exc}")
                 return "error", self.make_error(33001, f"网络异常: {exc}")
         return "error", self.make_error(33001, "请求重试次数耗尽")
 
@@ -884,15 +897,16 @@ class OopzAdapter(BaseAdapter):
         file_id = str(params.get("file_id") or "")
         if not file_id.startswith("http"):
             raise protocol.OopzApiError("get_file 需要附件完整 URL 作为 file_id")
-        resp = await client.get(file_id, timeout=60)
+        resp = await client.get(file_id, timeout=self.FILE_DOWNLOAD_TIMEOUT)
         if resp.status != 200:
             raise protocol.OopzApiError(f"附件下载失败 (HTTP {resp.status})")
         content = await resp.read()
         content_type = ""
         try:
             content_type = str((resp.headers or {}).get("Content-Type") or "")
-        except Exception:
-            pass
+        except Exception as e:
+            # Content-Type 不可读时返回空串（软降级）
+            self._get_logger().debug(f"附件 Content-Type 读取失败(置空): {e}")
         return {
             "file_name": file_id.rsplit("/", 1)[-1].split("?")[0] or "file",
             "content_type": content_type,
@@ -1232,7 +1246,7 @@ class OopzAdapter(BaseAdapter):
             source = source[7:]
         lowered = source.lower()
         if lowered.startswith(("http://", "https://")):
-            resp = await client.get(source, timeout=60)
+            resp = await client.get(source, timeout=self.FILE_DOWNLOAD_TIMEOUT)
             if resp.status != 200:
                 raise protocol.OopzApiError(f"图片下载失败 (HTTP {resp.status})")
             filename = source.rsplit("/", 1)[-1].split("?")[0]
@@ -1342,19 +1356,21 @@ class OopzAdapter(BaseAdapter):
         for ws in conns:
             try:
                 await ws.close()
-            except Exception:
-                pass
+            except Exception as e:
+                # 关闭期连接释放属 best-effort 清理
+                self._get_logger().debug(f"关闭 WebSocket 失败(忽略): {e}")
         for name, auth in self._auth.items():
             try:
                 await self.emit_meta("disconnect", auth.get("person_uid", ""))
-            except Exception:
-                pass
+            except Exception as e:
+                # 关闭期 disconnect meta 事件发送失败不阻塞清理
+                self._get_logger().debug(f"账户 {name} 关闭时发送 disconnect meta 失败(忽略): {e}")
 
     # ==================== WS 循环 ====================
 
     async def _ws_loop(self, name: str, account: OopzBotConfig):
-        backoff = 1.0
-        max_backoff = 300.0
+        backoff = self.RECONNECT_BASE_DELAY
+        max_backoff = self.RECONNECT_MAX_DELAY
         while self._is_running:
             ws = None
             heartbeat_task = None
@@ -1377,7 +1393,7 @@ class OopzAdapter(BaseAdapter):
                     )
                 await self.emit_meta("connect", person_uid)
                 self._get_logger().info(f"账户 {name} WebSocket 已连接")
-                backoff = 1.0
+                backoff = self.RECONNECT_BASE_DELAY
 
                 heartbeat_task = asyncio.create_task(self._heartbeat_loop(name, ws))
                 while self._is_running and not ws.closed:
@@ -1412,14 +1428,17 @@ class OopzAdapter(BaseAdapter):
                     try:
                         await heartbeat_task
                     except asyncio.CancelledError:
-                        pass
-                    except Exception:
-                        pass
+                        # 等待被取消任务结束属清理路径，debug 留痕
+                        self._get_logger().debug(f"账户 {name} 心跳任务取消回收完成")
+                    except Exception as e:
+                        # 心跳任务自身异常已在任务内留痕，回收失败不阻塞清理
+                        self._get_logger().debug(f"账户 {name} 回收心跳任务失败(忽略): {e}")
                 if ws is not None:
                     try:
                         await ws.close()
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        # 重连前关闭失败不阻塞重连流程
+                        self._get_logger().debug(f"账户 {name} 关闭连接失败(忽略): {e}")
                 self._ws_conns.pop(name, None)
 
             if not self._is_running:
@@ -1436,8 +1455,9 @@ class OopzAdapter(BaseAdapter):
         auth = self._auth.get(name) or {}
         try:
             await self.emit_meta("disconnect", auth.get("person_uid", ""))
-        except Exception:
-            pass
+        except Exception as e:
+            # disconnect meta 事件发送失败不阻塞重连/关闭流程
+            self._get_logger().debug(f"账户 {name} 发送 disconnect meta 失败(忽略): {e}")
 
     async def _heartbeat_loop(self, name: str, ws):
         while self._is_running and not ws.closed:
@@ -1466,6 +1486,8 @@ class OopzAdapter(BaseAdapter):
     async def _handle_ws_frame(self, name: str, person_uid: str, raw) -> None:
         event_code, body = protocol.decode_frame(raw)
         if event_code < 0:
+            # 坏帧跳过不中断监听；不打印帧内容（可能含凭据字段）
+            self._get_logger().debug(f"账户 {name} 收到无法解析的 WS 帧，已跳过")
             return
         self._get_logger().debug(f"账户 {name} [Recv] event={event_code}")
         if protocol.is_auth_rejected(event_code, body):
