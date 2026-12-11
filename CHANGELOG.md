@@ -1,5 +1,9 @@
 # 更新日志
 
+## [0.1.4] - 2026/12/11
+
+- 清除静默吞异常：WS 清理/重连、配置热更新、device_id 写回、附件 Content-Type 读取与 API 网络异常等路径分级记录日志（带账户上下文，不打印帧内容），坏帧跳过留痕；重连退避与文件下载超时集中为类常量 `RECONNECT_BASE_DELAY`/`RECONNECT_MAX_DELAY`/`FILE_DOWNLOAD_TIMEOUT`（行为不变）。
+
 ## [0.1.3] - 2026/12/09
 
 - 新增全局配置开关 `strict_detail_type`（默认 `false`，含 zh_CN/en 双语描述）。开启后频道消息事件（`area` 非空的频道分支）`detail_type` 由 `group` 改为 `channel`；`group_id`、`channel_id`、`guild_id`、`oopz_area_id` 等字段取值不变，私聊不受影响。开关在适配器构造转换器时读取一次，修改后需重启生效。默认关闭保持旧行为，旧下游零影响。

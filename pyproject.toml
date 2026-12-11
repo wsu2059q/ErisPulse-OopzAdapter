@@ -1,6 +1,6 @@
 [project]
 name = "ErisPulse-OopzAdapter"
-version = "0.1.3"
+version = "0.1.4"
 description = "ErisPulse的Oopz用户账号适配模块（非官方接口）"
 readme = "README.md"
 requires-python = ">=3.10"
