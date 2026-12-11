@@ -188,6 +188,8 @@ class OopzBotConfig(BotAccountConfig):
 class OopzAdapter(BaseAdapter):
     """Oopz 用户账号适配器（非官方接口，建议使用小号）"""
 
+    min_sdk_version = "2.7.1"
+
     ConfigClass = OopzGlobalConfig
     AccountConfigClass = OopzBotConfig
     _platform = "oopz"

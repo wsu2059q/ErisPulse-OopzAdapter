@@ -142,7 +142,6 @@ def test_pick_mute_interval_snaps_to_supported_slots():
 
 
 def test_decode_jwt_exp():
-    import time as _time
 
     payload = base64.urlsafe_b64encode(json.dumps({"exp": 1700000000}).encode()).decode().rstrip("=")
     token = f"header.{payload}.signature"

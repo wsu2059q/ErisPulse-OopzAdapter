@@ -38,7 +38,7 @@ __all__ = [
     "compact_json", "timestamp_ms", "timestamp_us", "new_client_message_id",
     "build_message_payload", "mention_token", "MENTION_ALL_TOKEN",
     "image_placeholder", "IMAGE_PLACEHOLDER_RE", "MENTION_TOKEN_RE",
-    "guess_image_ext", "guess_image_dimensions", "upload_image_bytes", "decode_jwt_exp",
+    "guess_image_ext", "guess_image_dimensions", "decode_jwt_exp",
 ]
 
 # ==================== 路由与版本 ====================

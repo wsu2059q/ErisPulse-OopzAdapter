@@ -14,9 +14,9 @@ if SDK_SRC.exists():
     except ImportError:
         sys.path.insert(0, str(SDK_SRC))
 
-import base64
+import base64  # noqa: E402
 
-import pytest
+import pytest  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
