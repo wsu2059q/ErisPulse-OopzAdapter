@@ -146,7 +146,6 @@ class OopzConverter(BaseConverter):
         segments, alt_message = self._build_segments(msg)
 
         if is_private:
-            detail_type, group_id, _ = "private", "", ""
             event = self._build_base(
                 body, raw_type, bot_id, "message", "private",
                 sub_type=str(msg.get("type") or "text").lower(),

@@ -345,7 +345,7 @@ async def test_guild_list_reads_id_field(private_key_pem):
 
 @pytest.mark.asyncio
 async def test_password_login_flow(monkeypatch, private_key_pem):
-    a = make_adapter(private_key_pem)
+    make_adapter(private_key_pem)
     calls = {}
 
     class FakeResp:

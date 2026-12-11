@@ -1,7 +1,6 @@
 """事件转换：WS 事件码 → OneBot12 标准事件"""
 import json
 
-from OopzAdapter import protocol
 from OopzAdapter.Converter import OopzConverter
 
 from .conftest import make_channel_message
