@@ -1,125 +1,125 @@
+[English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [Русский](README.ru.md)
+
 <div align="center">
 
 <img src="https://raw.githubusercontent.com/ErisPulse/ErisPulse/main/.github/assets/ErisPulseLogo.png" width="180" alt="ErisPulse-OopzAdapter" />
 
 # ErisPulse-OopzAdapter
 
-**ErisPulse 的 Oopz 用户账号适配模块**
+**Oopz user-account adapter for ErisPulse**
 
 <p>
-  <a href="https://pypi.org/project/ErisPulse-OopzAdapter/"><img src="https://img.shields.io/pypi/v/ErisPulse-OopzAdapter?style=for-the-badge&logo=pypi&logoColor=white" alt="PyPI"></a>
-  <a href="https://pypi.org/project/ErisPulse-OopzAdapter/"><img src="https://img.shields.io/badge/Python-3.10+-FFD43B?style=for-the-badge&logo=python&logoColor=blue" alt="Python"></a>
   <a href="https://github.com/ErisPulse/ErisPulse/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License"></a>
   <img src="https://raw.githubusercontent.com/ErisPulse/.github/main/assets/badges/adapter.svg" alt="ErisPulse">
 </p>
 
-*基于用户账号接入 Oopz（非官方接口，建议小号）*
+*Connects to Oopz via a user account (unofficial interface; a spare account is recommended)*
 
 </div>
 
-## 声明与风险提示（使用前必读）
+## Disclaimer and Risk Notice (read before use)
 
 > [!IMPORTANT]
-> 本项目与 Oopz **没有任何关系**：本项目未获得 Oopz 官方的任何授权、合作或认可，Oopz 官方亦不为本项目提供任何形式的支持。文档中出现的「Oopz」名称与相关标识仅作平台识别用途，其一切权利归属原权利人。
+> This project has **no relationship with Oopz**: it is not authorized, partnered, or endorsed by Oopz in any way, and Oopz provides no support for it. The "Oopz" name and related marks appearing in the documentation are used solely for platform identification; all rights belong to their original holders.
 
 > [!WARNING]
-> - Oopz **没有官方机器人平台或开放 API**。本项目基于对 Oopz 客户端协议的社区逆向研究实现，属于非官方接入方案，**随时可能因客户端更新而失效**
-> - 以用户账号自动化接入**存在账号被限制或封禁的风险**，请务必使用专用小号，不要使用主账号
-> - 本项目仅供学习与技术研究，使用时请自行遵守 Oopz 用户协议及所在地区法律法规；**因使用本项目产生的一切后果由使用者自行承担**
-> - 本项目按「现状」提供，不对其可用性、稳定性、持续性作任何明示或默示的承诺
+> - Oopz has **no official bot platform or open API**. This project is built on community reverse-engineering of the Oopz client protocol — an unofficial access method that **may stop working at any time due to client updates**
+> - Automating a user account **carries the risk of account restrictions or bans**; always use a dedicated spare account, never your main account
+> - This project is for learning and technical research only; comply with the Oopz user agreement and local laws and regulations; **all consequences of using this project are borne by the user**
+> - This project is provided "as is", without any express or implied commitment to availability, stability, or continuity
 
 > [!NOTE]
-> 配置中的手机号、密码、私钥、JWT 均为敏感凭据，请妥善保管：不要提交到公开仓库、不要截图分享、不要提供给他人。
+> The phone number, password, private key, and JWT in the configuration are sensitive credentials. Keep them safe: do not commit them to public repositories, share screenshots, or give them to others.
 
-## 简介
+## Introduction
 
-[Oopz](https://oopz.cn) 是游戏开黑语音社区平台。本适配器是社区实现的非官方接入方案（与 Oopz 无任何关联），让 [ErisPulse](https://github.com/ErisPulse/ErisPulse) 框架能够通过 Oopz 用户账号收发消息、管理域与频道，事件与响应均转换为 ErisPulse 基线协议（OneBot12）标准格式。
+[Oopz](https://oopz.cn) is a gaming voice-community platform. This adapter is a community-built unofficial access method (unaffiliated with Oopz) that lets the [ErisPulse](https://github.com/ErisPulse/ErisPulse) framework send/receive messages and manage areas and channels through an Oopz user account; events and responses are converted to the ErisPulse baseline protocol (OneBot12) standard format.
 
-## 原生事件 → OneBot12 映射关系
+## Native Events → OneBot12 Mapping
 
-| Oopz WS 事件 | 原生含义 | OneBot12 事件 |
+| Oopz WS event | Native meaning | OneBot12 event |
 |---|---|---|
-| `9` | 频道消息 | `message/group`（`group_id`=频道，`oopz_area_id`/`guild_id`=域） |
-| `7` | 私聊消息 | `message/private`（`user_id`=发送者） |
-| `8` / `6` | 频道/私聊消息撤回 | `notice` + `sub_type=recall` |
-| `57` / `56` | 频道/私聊消息编辑 | `notice` + `sub_type=message_edit`（`oopz_edited_text`） |
-| `32` | 表情回应增撤 | `notice` + `sub_type=reaction`（`oopz_emoji`/`oopz_reaction_type`） |
-| `2` | 好友申请 | `request/friend`（`request_id`=`<target>:<friendRequestId>` 复合键） |
-| `4` | 好友被删 | `notice/friend_decrease` |
-| `12` / `11` | 频道禁言/禁麦 | `notice` + `sub_type=text_ban`/`voice_ban` |
-| `20` / `19` | 语音频道进出 | `notice` + `sub_type=voice_enter`/`voice_leave`（`oopz_persons`） |
-| `25` / `18` / `13` | 频道创建/更新/删除 | `notice` + `oopz_channel_*` |
-| `28` | 域信息变更 | `notice/guild` + `sub_type=area_update` |
-| `52` | 身份组变更 | `notice/guild` + `sub_type=role_change` |
-| `26` / `27` | 用户信息变更 / 登录态 | `notice/user` + `oopz_*` |
-| 其它 | 未建模事件 | `unknown` + `warning`（原始数据在 `oopz_raw`） |
+| `9` | Channel message | `message/group` (`group_id`=channel, `oopz_area_id`/`guild_id`=area) |
+| `7` | Private message | `message/private` (`user_id`=sender) |
+| `8` / `6` | Channel/private message recall | `notice` + `sub_type=recall` |
+| `57` / `56` | Channel/private message edit | `notice` + `sub_type=message_edit` (`oopz_edited_text`) |
+| `32` | Reaction add/remove | `notice` + `sub_type=reaction` (`oopz_emoji`/`oopz_reaction_type`) |
+| `2` | Friend request | `request/friend` (`request_id`=`<target>:<friendRequestId>` composite key) |
+| `4` | Friend removed | `notice/friend_decrease` |
+| `12` / `11` | Channel text mute / voice mute | `notice` + `sub_type=text_ban`/`voice_ban` |
+| `20` / `19` | Voice channel enter/leave | `notice` + `sub_type=voice_enter`/`voice_leave` (`oopz_persons`) |
+| `25` / `18` / `13` | Channel create/update/delete | `notice` + `oopz_channel_*` |
+| `28` | Area info change | `notice/guild` + `sub_type=area_update` |
+| `52` | Role change | `notice/guild` + `sub_type=role_change` |
+| `26` / `27` | User info change / login state | `notice/user` + `oopz_*` |
+| Others | Unmodeled events | `unknown` + `warning` (raw data in `oopz_raw`) |
 
-所有事件均携带 `oopz_raw`（完整原始数据）与 `oopz_raw_type`；消息段支持 `text` / `mention` / `mention_all` / `reply` / `image` / `audio` / `file`。
+All events carry `oopz_raw` (full raw data) and `oopz_raw_type`; message segments support `text` / `mention` / `mention_all` / `reply` / `image` / `audio` / `file`.
 
-## 消息发送示例
+## Sending Examples
 
 ```python
 adapter = adapter.get("oopz")
 
-# 频道消息（group 目标 = 频道 ID，域由适配器自动解析）
-await adapter.Send.To("group", "01KPxxxx频道ID").Text("Hello Oopz!")
+# Channel message (group target = channel ID; the area is resolved automatically by the adapter)
+await adapter.Send.To("group", "01KPxxxx-channel-ID").Text("Hello Oopz!")
 
-# 私聊消息（user 目标 = 对方 UID）
-await adapter.Send.To("user", "6adxxxx对方UID").Text("私信内容")
+# Private message (user target = the other party's UID)
+await adapter.Send.To("user", "6adxxxx-peer-UID").Text("DM content")
 
-# @人 / @全体 / 回复
-await adapter.Send.To("group", "01KPxxxx").At("6adxxxx").Text(" 叫你呢")
-await adapter.Send.To("group", "01KPxxxx").AtAll().Text("全体注意")
-await adapter.Send.To("group", "01KPxxxx").Reply("原始messageId").Text("回复内容")
+# @user / @all / reply
+await adapter.Send.To("group", "01KPxxxx").At("6adxxxx").Text(" calling you")
+await adapter.Send.To("group", "01KPxxxx").AtAll().Text("Attention everyone")
+await adapter.Send.To("group", "01KPxxxx").Reply("original-messageId").Text("Reply content")
 
-# 图片（支持 URL / 本地路径 / bytes / base64://）
+# Image (URL / local path / bytes / base64:// supported)
 await adapter.Send.To("group", "01KPxxxx").Image("https://example.com/cat.png")
 
-# 公告样式消息
-await adapter.Send.To("group", "01KPxxxx").Important().Text("重要公告")
+# Announcement-style message
+await adapter.Send.To("group", "01KPxxxx").Important().Text("Important announcement")
 
-# OneBot12 段直接发送
+# Send OneBot12 segments directly
 await adapter.Send.To("group", "01KPxxxx").Raw_ob12([
-    {"type": "text", "data": {"text": "看图 "}},
+    {"type": "text", "data": {"text": "See the picture "}},
     {"type": "image", "data": {"file": "https://example.com/img.png"}},
 ])
 
-# 撤回（需要可见目标上下文）
+# Recall (requires a visible target context)
 await adapter.Send.To("group", "01KPxxxx").Recall("messageId")
 
-# 多账号
-await adapter.Send.Using("小号甲").To("group", "01KPxxxx").Text("来自甲")
+# Multi-account
+await adapter.Send.Using("spare-a").To("group", "01KPxxxx").Text("From A")
 ```
 
-> 语音/视频/文件发送：Oopz 平台仅支持图片上传，其余媒体段按标准以 `retcode=10002` 降级拒绝。
+> Voice/video/file sending: the Oopz platform only supports image upload; other media segments are rejected with the standard `retcode=10002` degradation.
 
-## 好友申请处理
+## Friend Request Handling
 
 ```python
 @adapter.on_request
 async def handle(event):
-    # event.request_id 为复合键 "<target>:<friendRequestId>"
-    await event.approve()   # 同意
-    # await event.reject()  # 拒绝
+    # event.request_id is the composite key "<target>:<friendRequestId>"
+    await event.approve()   # Accept
+    # await event.reject()  # Reject
 ```
 
-## 标准与扩展 API
+## Standard and Extension APIs
 
 ```python
-await adapter.Api.Using("小号甲").get_self_info()
-await adapter.Api.Using("小号甲").get_user_info(user_id="6adxxxx")
-await adapter.Api.Using("小号甲").get_group_info(group_id="01KPxxxx")
-await adapter.Api.call("oopz.mute_member", area_id="域ID", user_id="对方UID", duration=10)
-await adapter.Api.call("oopz.get_history_messages", area_id="域ID", channel_id="频道ID", size=50)
+await adapter.Api.Using("spare-a").get_self_info()
+await adapter.Api.Using("spare-a").get_user_info(user_id="6adxxxx")
+await adapter.Api.Using("spare-a").get_group_info(group_id="01KPxxxx")
+await adapter.Api.call("oopz.mute_member", area_id="area-ID", user_id="peer-UID", duration=10)
+await adapter.Api.call("oopz.get_history_messages", area_id="area-ID", channel_id="channel-ID", size=50)
 ```
 
-完整动作列表见 [platform-features.md](platform-features.md)。
+Full action list: [platform-features.en.md](platform-features.en.md).
 
-## 凭据获取指引
+## Credential Extraction Guide
 
-**账密模式只需手动提取一样东西：客户端签名私钥（`private_key`）**——uid / JWT / 设备 ID 适配器会自动登录换新，不用管。
+**In password mode you only need to extract one thing manually: the client signing private key (`private_key`)** — uid / JWT / device ID are refreshed automatically by the adapter's login; no manual handling needed.
 
-1. 浏览器登录 [web.oopz.cn](https://web.oopz.cn)（建议小号），`F12` → Console 粘贴：
+1. Log in to [web.oopz.cn](https://web.oopz.cn) in a browser (a spare account is recommended), `F12` → Console, paste:
 
 ```js
 const raw = crypto.subtle.sign.bind(crypto.subtle);
@@ -141,49 +141,49 @@ crypto.subtle.sign = async (a, k, d) => {
 console.log("%c发一条消息或切一个频道，private_key 会打出 + 复制 + 下载文件（勿刷新页面）", "color:#e67e22;font-weight:bold;font-size:14px");
 ```
 
-2. **发一条消息或切换一个频道**——客户端发起签名请求时私钥被捕获，`private_key = "..."` 整行同步三路交付：控制台打印、剪贴板、下载 `oopz_private_key.txt`
-3. 粘进 `[Oopz_Adapter.accounts.<名字>]`，补上 `phone` / `password`，完成
+2. **Send a message or switch a channel** — when the client issues a signing request the private key is captured; the whole `private_key = "..."` line is delivered three ways: console print, clipboard, and download of `oopz_private_key.txt`
+3. Paste it into `[Oopz_Adapter.accounts.<name>]`, fill in `phone` / `password`, done
 
-> **原理**：私钥是客户端做请求签名用的 WebCrypto 密钥，脚本 hook 住 `crypto.subtle.sign` 将其导出；**中途刷新页面会清掉 hook**，需重新粘贴。该私钥全客户端通用、非账号专属。
+> **How it works**: the private key is the WebCrypto key the client uses to sign requests; the script hooks `crypto.subtle.sign` to export it. **Refreshing the page clears the hook** — paste again. The key is client-wide, not account-specific.
 
 > [!NOTE]
-> token 四件套模式（uid / JWT / 设备 ID 在 `localStorage["session__OopzSession"]`）**仅作备用**：仅当账密登录被风控拦截时改用它——凭据来自真实浏览器会话、不走登录接口，但 JWT 过期后需重新提取，日常不推荐。
+> The token four-piece mode (uid / JWT / device ID from `localStorage["session__OopzSession"]`) is **a fallback only**: use it only when password login is blocked by risk control — the credentials come from a real browser session and bypass the login interface, but the JWT must be re-extracted after expiry; not recommended for daily use.
 
-## 配置说明
+## Configuration
 
 ```toml
 [Oopz_Adapter]
-gateway_url = "https://gateway.oopz.cn"   # 网关地址（一般无需修改）
-heartbeat_interval = 10                    # WS 心跳间隔（秒）
-auto_subscribe_areas = true                # 连接后自动订阅已加入的域
-subscribe_areas = []                       # 额外订阅的域 ID
-ignore_self = true                         # 忽略账号自己发的消息
+gateway_url = "https://gateway.oopz.cn"   # Gateway address (usually no change needed)
+heartbeat_interval = 10                    # WS heartbeat interval (seconds)
+auto_subscribe_areas = true                # Auto-subscribe joined areas after connecting
+subscribe_areas = []                       # Extra area IDs to subscribe
+ignore_self = true                         # Ignore messages sent by the account itself
 
 [Oopz_Adapter.accounts.default]
 enabled = true
-login_type = "password"        # password=账密自动登录（推荐）；token=四件套（仅密码登录被风控时的备用）
+login_type = "password"        # password=automatic password login (recommended); token=four-piece (fallback only when password login is risk-controlled)
 phone = "13800000000"
 password = "your-password"
 private_key = "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
-# token 备用模式另需（JWT 过期需重新提取）：
-# person_uid = "你的UID"
-# jwt_signature = "你的JWT"
-# device_id = "提取到的设备ID"
+# The token fallback mode additionally needs (re-extract when the JWT expires):
+# person_uid = "your-UID"
+# jwt_signature = "your-JWT"
+# device_id = "extracted-device-ID"
 ```
 
-多账号：复制多个 `[Oopz_Adapter.accounts.<名字>]` 段即可，事件会通过 `self.account_id` 标记来源账户。
+Multi-account: duplicate `[Oopz_Adapter.accounts.<name>]` sections; events mark the source account via `self.account_id`.
 
-## 运行环境
+## Runtime Requirements
 
 - Python 3.10+
-- ErisPulse ≥ 2.7.1（软依赖，运行时检测）
-- 依赖：`cryptography`
+- ErisPulse ≥ 2.7.1 (soft dependency, detected at runtime)
+- Dependencies: `cryptography`
 
-## 许可证
+## License
 
 [MIT](LICENSE)
 
 ---
 
 > [!IMPORTANT]
-> 再次声明：本项目是独立的开源社区项目，与 Oopz 及其运营方**不存在任何隶属、合作、授权或认可关系**，亦不代表 Oopz 官方立场；Oopz 官方未参与、不知晓亦不支持本项目。本项目仅供学习与技术研究，使用者应自行承担一切使用后果。
+> Restated: this project is an independent open-source community project with **no affiliation, partnership, authorization, or endorsement** from Oopz or its operator, and does not represent Oopz's official position; Oopz has not participated in, is not aware of, and does not support this project. This project is for learning and technical research only; users bear all consequences of use.

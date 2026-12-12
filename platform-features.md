@@ -1,3 +1,5 @@
+[English](platform-features.en.md) | [简体中文](platform-features.md) | [繁體中文](platform-features.zh-TW.md) | [日本語](platform-features.ja.md) | [Русский](platform-features.ru.md)
+
 # Oopz 平台特性文档
 
 ## 文档信息
