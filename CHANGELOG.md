@@ -1,5 +1,9 @@
 # 更新日志
 
+## [0.1.6] - 2026-12-12
+
+- sdist 完整打包 `tests/`（含 `__init__.py`、`conftest.py` 与夹具）：从 sdist 安装后包内测试可自洽收集运行，不再因缺少包初始化与 conftest 产生 collection error。
+
 ## [0.1.5] - 2026-12-11
 
 - 声明 `min_sdk_version = "2.7.1"`：ErisPulse 低于该版本时加载期报错并跳过本适配器。
